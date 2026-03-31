@@ -1,0 +1,68 @@
+:root {
+  /* Surfaces */
+  --surface-base: #0a0c0f;
+  --surface-raised: #111417;
+  --surface-overlay: #181c22;
+  --surface-border: #252a33;
+
+  /* Text */
+  --text-primary: #e8ecf0;
+  --text-secondary: #7a8899;
+  --text-muted: #4a5568;
+
+  /* Layer category colors (semantic) */
+  --layer-mobility: #38bdf8;
+  --layer-weather: #a78bfa;
+  --layer-environment: #4ade80;
+  --layer-maritime: #22d3ee;
+  --layer-aviation: #fb923c;
+  --layer-socio: #f472b6;
+  --layer-risk: #f87171;
+  --layer-energy: #facc15;
+
+  /* System */
+  --accent-primary: #3b82f6;
+  --accent-success: #22c55e;
+  --accent-warning: #f59e0b;
+  --accent-danger: #ef4444;
+
+  /* Map basemap dark tokens */
+  --map-water: #0d1520;
+  --map-land: #131820;
+  --map-road-minor: #1e2530;
+  --map-road-major: #252e3d;
+  --map-label: #6b7a8d;
+
+  /* Spacing */
+  --space-1: 4px;
+  --space-2: 8px;
+  --space-3: 12px;
+  --space-4: 16px;
+  --space-5: 20px;
+  --space-6: 24px;
+  --space-8: 32px;
+  --space-10: 40px;
+  --space-12: 48px;
+
+  /* Radii */
+  --radius-sm: 4px;
+  --radius-md: 6px;
+  --radius-lg: 8px;
+  --radius-xl: 12px;
+
+  /* Shadows */
+  --shadow-sm: 0 1px 2px rgba(0, 0, 0, 0.4);
+  --shadow-md: 0 4px 8px rgba(0, 0, 0, 0.4);
+  --shadow-lg: 0 8px 24px rgba(0, 0, 0, 0.5);
+
+  /* Transitions */
+  --transition-fast: 150ms ease;
+  --transition-normal: 250ms ease;
+  --transition-slow: 400ms ease;
+
+  /* Layout */
+  --topbar-height: 48px;
+  --side-panel-width: 280px;
+  --side-panel-collapsed: 64px;
+  --detail-panel-width: 380px;
+}

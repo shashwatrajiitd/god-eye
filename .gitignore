@@ -1,0 +1,54 @@
+# Dependencies
+node_modules/
+.pnpm-store/
+
+# Build outputs
+dist/
+build/
+*.tsbuildinfo
+
+# Environment
+.env
+.env.local
+.env.*.local
+
+# IDE
+.vscode/
+.idea/
+*.swp
+*.swo
+
+# OS
+.DS_Store
+Thumbs.db
+
+# Turbo
+.turbo/
+
+# Docker volumes
+infra/docker/volumes/
+
+# Python
+__pycache__/
+*.pyc
+*.pyo
+.venv/
+*.egg-info/
+
+# Go
+services/*/tmp/
+
+# Rust
+services/ws-gateway/target/
+
+# Java
+services/stream-processor/target/
+*.class
+
+# Logs
+*.log
+
+# Test coverage
+coverage/
+htmlcov/
+.coverage

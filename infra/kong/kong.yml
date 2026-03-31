@@ -1,0 +1,77 @@
+_format_version: "3.0"
+
+services:
+  - name: layer-service
+    url: http://layer-service:4000
+    routes:
+      - name: layers-route
+        paths:
+          - /api/v1/layers
+        strip_path: false
+
+  - name: tile-service
+    url: http://martin:3000
+    routes:
+      - name: tiles-route
+        paths:
+          - /api/v1/tiles
+        strip_path: true
+
+  - name: analytics-service
+    url: http://analytics-service:4003
+    routes:
+      - name: analytics-route
+        paths:
+          - /api/v1/analytics
+        strip_path: false
+
+  - name: alert-service
+    url: http://alert-service:4002
+    routes:
+      - name: alerts-route
+        paths:
+          - /api/v1/alerts
+        strip_path: false
+
+  - name: auth-service
+    url: http://auth-service:4004
+    routes:
+      - name: auth-route
+        paths:
+          - /api/v1/auth
+        strip_path: false
+
+  - name: ws-gateway
+    url: http://ws-gateway:4001
+    routes:
+      - name: ws-route
+        paths:
+          - /ws
+        strip_path: false
+        protocols:
+          - http
+          - https
+          - ws
+          - wss
+
+plugins:
+  - name: cors
+    config:
+      origins:
+        - "http://localhost:5173"
+        - "http://localhost:3000"
+      methods:
+        - GET
+        - POST
+        - PUT
+        - DELETE
+        - OPTIONS
+      headers:
+        - Authorization
+        - Content-Type
+      credentials: true
+
+  - name: rate-limiting
+    config:
+      minute: 120
+      policy: local

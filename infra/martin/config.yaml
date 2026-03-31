@@ -1,0 +1,76 @@
+listen_addresses: '0.0.0.0:3000'
+
+postgres:
+  connection_string: postgresql://pigeonseye:pigeonseye_dev@postgis:5432/pigeonseye
+
+  auto_publish:
+    tables:
+      from_schemas: public
+    functions: false
+
+  tables:
+    martin_flights:
+      schema: public
+      table: martin_flights
+      srid: 4326
+      geometry_column: geom
+      id_column: entity_id
+      properties:
+        properties: jsonb
+        captured_at: timestamptz
+
+    martin_ais:
+      schema: public
+      table: martin_ais
+      srid: 4326
+      geometry_column: geom
+      id_column: entity_id
+
+    martin_earthquakes:
+      schema: public
+      table: martin_earthquakes
+      srid: 4326
+      geometry_column: geom
+      id_column: entity_id
+
+    martin_aqi:
+      schema: public
+      table: martin_aqi
+      srid: 4326
+      geometry_column: geom
+      id_column: entity_id
+
+    martin_weather:
+      schema: public
+      table: martin_weather
+      srid: 4326
+      geometry_column: geom
+      id_column: entity_id
+
+    martin_transit:
+      schema: public
+      table: martin_transit
+      srid: 4326
+      geometry_column: geom
+      id_column: entity_id
+
+    martin_fires:
+      schema: public
+      table: martin_fires
+      srid: 4326
+      geometry_column: geom
+      id_column: entity_id
+
+    martin_disasters:
+      schema: public
+      table: martin_disasters
+      srid: 4326
+      geometry_column: geom
+      id_column: entity_id
+
+    martin_admin_boundaries:
+      schema: public
+      table: martin_admin_boundaries
+      srid: 4326
+      geometry_column: geom
+      id_column: source_id

@@ -1,0 +1,557 @@
+services:
+  # ============================================================
+  # CORE PROFILE: PostGIS + Valkey + Martin
+  # ============================================================
+  postgis:
+    image: postgis/postgis:16-3.4
+    profiles: ["core"]
+    container_name: pe-postgis
+    environment:
+      POSTGRES_USER: pigeonseye
+      POSTGRES_PASSWORD: pigeonseye_dev
+      POSTGRES_DB: pigeonseye
+    ports:
+      - "5432:5432"
+    volumes:
+      - postgis-data:/var/lib/postgresql/data
+      - ../db/init:/docker-entrypoint-initdb.d:ro
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U pigeonseye -d pigeonseye"]
+      interval: 5s
+      timeout: 5s
+      retries: 5
+    deploy:
+      resources:
+        limits:
+          memory: 1G
+
+  valkey:
+    image: valkey/valkey:8-alpine
+    profiles: ["core"]
+    container_name: pe-valkey
+    ports:
+      - "6380:6379"
+    volumes:
+      - valkey-data:/data
+    command: >
+      valkey-server
+      --maxmemory 512mb
+      --maxmemory-policy allkeys-lru
+      --save 60 1000
+    healthcheck:
+      test: ["CMD", "valkey-cli", "ping"]
+      interval: 5s
+      timeout: 3s
+      retries: 5
+    deploy:
+      resources:
+        limits:
+          memory: 600M
+
+  martin:
+    image: ghcr.io/maplibre/martin:v0.14.2
+    profiles: ["core"]
+    container_name: pe-martin
+    ports:
+      - "3000:3000"
+    volumes:
+      - ../martin/config.yaml:/config.yaml:ro
+    command: ["--config", "/config.yaml"]
+    depends_on:
+      postgis:
+        condition: service_healthy
+    deploy:
+      resources:
+        limits:
+          memory: 512M
+
+  # ============================================================
+  # KAFKA PROFILE: Kafka (KRaft) + Schema Registry
+  # ============================================================
+  kafka:
+    image: confluentinc/cp-kafka:7.7.1
+    profiles: ["kafka"]
+    container_name: pe-kafka
+    ports:
+      - "9092:9092"
+      - "9101:9101"
+    environment:
+      KAFKA_NODE_ID: 1
+      KAFKA_LISTENER_SECURITY_PROTOCOL_MAP: CONTROLLER:PLAINTEXT,PLAINTEXT:PLAINTEXT,PLAINTEXT_HOST:PLAINTEXT
+      KAFKA_ADVERTISED_LISTENERS: PLAINTEXT://kafka:29092,PLAINTEXT_HOST://localhost:9092
+      KAFKA_LISTENERS: PLAINTEXT://0.0.0.0:29092,CONTROLLER://0.0.0.0:29093,PLAINTEXT_HOST://0.0.0.0:9092
+      KAFKA_CONTROLLER_LISTENER_NAMES: CONTROLLER
+      KAFKA_CONTROLLER_QUORUM_VOTERS: 1@kafka:29093
+      KAFKA_PROCESS_ROLES: broker,controller
+      KAFKA_OFFSETS_TOPIC_REPLICATION_FACTOR: 1
+      KAFKA_TRANSACTION_STATE_LOG_REPLICATION_FACTOR: 1
+      KAFKA_TRANSACTION_STATE_LOG_MIN_ISR: 1
+      KAFKA_GROUP_INITIAL_REBALANCE_DELAY_MS: 0
+      KAFKA_JMX_PORT: 9101
+      KAFKA_JMX_HOSTNAME: localhost
+      KAFKA_LOG_RETENTION_HOURS: 24
+      CLUSTER_ID: MkU3OEVBNTcwNTJENDM2Qk
+    healthcheck:
+      test: ["CMD", "kafka-topics", "--bootstrap-server", "localhost:9092", "--list"]
+      interval: 10s
+      timeout: 10s
+      retries: 5
+    deploy:
+      resources:
+        limits:
+          memory: 1500M
+
+  schema-registry:
+    image: confluentinc/cp-schema-registry:7.7.1
+    profiles: ["kafka"]
+    container_name: pe-schema-registry
+    ports:
+      - "8081:8081"
+    environment:
+      SCHEMA_REGISTRY_HOST_NAME: schema-registry
+      SCHEMA_REGISTRY_KAFKASTORE_BOOTSTRAP_SERVERS: kafka:29092
+      SCHEMA_REGISTRY_LISTENERS: http://0.0.0.0:8081
+    depends_on:
+      kafka:
+        condition: service_healthy
+    deploy:
+      resources:
+        limits:
+          memory: 512M
+
+  kafka-init:
+    image: confluentinc/cp-kafka:7.7.1
+    profiles: ["kafka"]
+    container_name: pe-kafka-init
+    depends_on:
+      kafka:
+        condition: service_healthy
+    volumes:
+      - ../kafka/create-topics.sh:/create-topics.sh:ro
+    entrypoint: ["/bin/bash", "/create-topics.sh"]
+    restart: "no"
+
+  # ============================================================
+  # INGEST PROFILE: One container per connector
+  # ============================================================
+  ingest-usgs:
+    build:
+      context: ../../services/ingestion-service
+      dockerfile: Dockerfile
+    profiles: ["ingest"]
+    container_name: pe-ingest-usgs
+    command: ["usgs", "--kafka-brokers", "kafka:29092"]
+    depends_on:
+      kafka:
+        condition: service_healthy
+    deploy:
+      resources:
+        limits:
+          memory: 128M
+    restart: unless-stopped
+
+  ingest-opensky:
+    build:
+      context: ../../services/ingestion-service
+      dockerfile: Dockerfile
+    profiles: ["ingest"]
+    container_name: pe-ingest-opensky
+    command: ["opensky", "--kafka-brokers", "kafka:29092"]
+    depends_on:
+      kafka:
+        condition: service_healthy
+    deploy:
+      resources:
+        limits:
+          memory: 128M
+    restart: unless-stopped
+
+  ingest-gdacs:
+    build:
+      context: ../../services/ingestion-service
+      dockerfile: Dockerfile
+    profiles: ["ingest"]
+    container_name: pe-ingest-gdacs
+    command: ["gdacs", "--kafka-brokers", "kafka:29092"]
+    depends_on:
+      kafka:
+        condition: service_healthy
+    deploy:
+      resources:
+        limits:
+          memory: 128M
+    restart: unless-stopped
+
+  ingest-openaq:
+    build:
+      context: ../../services/ingestion-service
+      dockerfile: Dockerfile
+    profiles: ["ingest"]
+    container_name: pe-ingest-openaq
+    command: ["openaq", "--kafka-brokers", "kafka:29092"]
+    depends_on:
+      kafka:
+        condition: service_healthy
+    deploy:
+      resources:
+        limits:
+          memory: 128M
+    restart: unless-stopped
+
+  ingest-open-meteo:
+    build:
+      context: ../../services/ingestion-service
+      dockerfile: Dockerfile
+    profiles: ["ingest"]
+    container_name: pe-ingest-open-meteo
+    command: ["open_meteo", "--kafka-brokers", "kafka:29092"]
+    depends_on:
+      kafka:
+        condition: service_healthy
+    deploy:
+      resources:
+        limits:
+          memory: 128M
+    restart: unless-stopped
+
+  ingest-nasa-firms:
+    build:
+      context: ../../services/ingestion-service
+      dockerfile: Dockerfile
+    profiles: ["ingest"]
+    container_name: pe-ingest-nasa-firms
+    command: ["nasa_firms", "--kafka-brokers", "kafka:29092"]
+    depends_on:
+      kafka:
+        condition: service_healthy
+    deploy:
+      resources:
+        limits:
+          memory: 128M
+    restart: unless-stopped
+
+  ingest-who-don:
+    build:
+      context: ../../services/ingestion-service
+      dockerfile: Dockerfile
+    profiles: ["ingest"]
+    container_name: pe-ingest-who-don
+    command: ["who_don", "--kafka-brokers", "kafka:29092"]
+    depends_on:
+      kafka:
+        condition: service_healthy
+    deploy:
+      resources:
+        limits:
+          memory: 128M
+    restart: unless-stopped
+
+  # ============================================================
+  # GATEWAY PROFILE: Kong + Auth Service + WS Gateway + Layer Service
+  # ============================================================
+  layer-service:
+    build:
+      context: ../../services/layer-service
+      dockerfile: Dockerfile
+    profiles: ["gateway"]
+    container_name: pe-layer-service
+    ports:
+      - "4000:4000"
+    environment:
+      PORT: "4000"
+      DATABASE_URL: postgres://pigeonseye:pigeonseye_dev@postgis:5432/pigeonseye?sslmode=disable
+      KAFKA_BROKERS: kafka:29092
+      KAFKA_TOPICS: raw.flights.positions,raw.earthquakes.events,raw.disasters.events,raw.aqi.sensors,raw.weather.forecast,raw.fires.active,raw.disease.outbreaks
+    depends_on:
+      postgis:
+        condition: service_healthy
+      kafka:
+        condition: service_healthy
+    deploy:
+      resources:
+        limits:
+          memory: 256M
+    restart: unless-stopped
+
+  ws-gateway:
+    build:
+      context: ../../services/ws-gateway
+      dockerfile: Dockerfile
+    profiles: ["gateway"]
+    container_name: pe-ws-gateway
+    ports:
+      - "4001:4001"
+    environment:
+      PORT: "4001"
+      KAFKA_BROKERS: kafka:29092
+      KAFKA_TOPICS: raw.flights.positions,raw.earthquakes.events,raw.disasters.events,raw.aqi.sensors,raw.weather.forecast,raw.fires.active,raw.disease.outbreaks,alerts.all
+    depends_on:
+      kafka:
+        condition: service_healthy
+    deploy:
+      resources:
+        limits:
+          memory: 256M
+    restart: unless-stopped
+
+  auth-service:
+    build:
+      context: ../../services/auth-service
+      dockerfile: Dockerfile
+    profiles: ["gateway"]
+    container_name: pe-auth-service
+    ports:
+      - "4004:4004"
+    environment:
+      PORT: "4004"
+      JWT_SECRET: pigeonseye-dev-secret-change-in-prod
+      DEV_USER: admin
+      DEV_PASS: admin
+    deploy:
+      resources:
+        limits:
+          memory: 128M
+    restart: unless-stopped
+
+  kong:
+    image: kong:3.8-ubuntu
+    profiles: ["gateway"]
+    container_name: pe-kong
+    ports:
+      - "8000:8000"
+      - "8001:8001"
+    environment:
+      KONG_DATABASE: "off"
+      KONG_DECLARATIVE_CONFIG: /kong/kong.yml
+      KONG_PROXY_LISTEN: 0.0.0.0:8000
+      KONG_ADMIN_LISTEN: 0.0.0.0:8001
+      KONG_LOG_LEVEL: info
+    volumes:
+      - ../kong/kong.yml:/kong/kong.yml:ro
+    deploy:
+      resources:
+        limits:
+          memory: 512M
+
+  # ============================================================
+  # ANALYTICS PROFILE: ClickHouse + Analytics Service
+  # ============================================================
+  clickhouse:
+    image: clickhouse/clickhouse-server:24.8
+    profiles: ["analytics"]
+    container_name: pe-clickhouse
+    ports:
+      - "8123:8123"
+      - "9000:9000"
+    volumes:
+      - clickhouse-data:/var/lib/clickhouse
+      - ../clickhouse/init.sql:/docker-entrypoint-initdb.d/init.sql:ro
+    environment:
+      CLICKHOUSE_USER: pigeonseye
+      CLICKHOUSE_PASSWORD: pigeonseye_dev
+      CLICKHOUSE_DB: pigeonseye
+    deploy:
+      resources:
+        limits:
+          memory: 1500M
+
+  analytics-service:
+    build:
+      context: ../../services/analytics-service
+      dockerfile: Dockerfile
+    profiles: ["analytics"]
+    container_name: pe-analytics-service
+    ports:
+      - "4003:4003"
+    environment:
+      CLICKHOUSE_HOST: clickhouse
+      CLICKHOUSE_PORT: "8123"
+      CLICKHOUSE_USER: pigeonseye
+      CLICKHOUSE_PASSWORD: pigeonseye_dev
+      CLICKHOUSE_DB: pigeonseye
+      PORT: "4003"
+    depends_on:
+      - clickhouse
+    deploy:
+      resources:
+        limits:
+          memory: 256M
+    restart: unless-stopped
+
+  alert-service:
+    build:
+      context: ../../services/alert-service
+      dockerfile: Dockerfile
+    profiles: ["analytics"]
+    container_name: pe-alert-service
+    ports:
+      - "4002:4002"
+    environment:
+      PORT: "4002"
+      DATABASE_URL: postgres://pigeonseye:pigeonseye_dev@postgis:5432/pigeonseye?sslmode=disable
+      KAFKA_BROKERS: kafka:29092
+      KAFKA_TOPICS: enriched.flights.positions,enriched.earthquakes.events,enriched.disasters.events,enriched.aqi.sensors,enriched.weather.forecast,enriched.fires.active,enriched.disease.outbreaks
+    depends_on:
+      postgis:
+        condition: service_healthy
+      kafka:
+        condition: service_healthy
+    deploy:
+      resources:
+        limits:
+          memory: 256M
+    restart: unless-stopped
+
+  # ============================================================
+  # STREAM PROFILE: Flink
+  # ============================================================
+  stream-processor:
+    build:
+      context: ../../services/stream-processor
+      dockerfile: Dockerfile
+    profiles: ["stream"]
+    container_name: pe-stream-processor
+    environment:
+      KAFKA_BROKERS: kafka:29092
+      KAFKA_INPUT_TOPICS: raw.flights.positions,raw.earthquakes.events,raw.disasters.events,raw.aqi.sensors,raw.weather.forecast,raw.fires.active,raw.disease.outbreaks
+      KAFKA_OUTPUT_PREFIX: enriched
+    depends_on:
+      kafka:
+        condition: service_healthy
+    deploy:
+      resources:
+        limits:
+          memory: 1G
+    restart: unless-stopped
+
+  flink-jobmanager:
+    image: flink:1.19-java17
+    profiles: ["stream"]
+    container_name: pe-flink-jm
+    ports:
+      - "8082:8081"
+    command: jobmanager
+    environment:
+      FLINK_PROPERTIES: |
+        jobmanager.rpc.address: flink-jobmanager
+        taskmanager.numberOfTaskSlots: 4
+        parallelism.default: 2
+        state.backend: hashmap
+        state.checkpoints.dir: file:///checkpoints
+    deploy:
+      resources:
+        limits:
+          memory: 1500M
+
+  flink-taskmanager:
+    image: flink:1.19-java17
+    profiles: ["stream"]
+    container_name: pe-flink-tm
+    command: taskmanager
+    environment:
+      FLINK_PROPERTIES: |
+        jobmanager.rpc.address: flink-jobmanager
+        taskmanager.numberOfTaskSlots: 4
+        taskmanager.memory.process.size: 2g
+    depends_on:
+      - flink-jobmanager
+    deploy:
+      resources:
+        limits:
+          memory: 2G
+
+  # ============================================================
+  # RASTER PROFILE: MinIO + TiTiler
+  # ============================================================
+  minio:
+    image: minio/minio:latest
+    profiles: ["raster"]
+    container_name: pe-minio
+    ports:
+      - "9001:9000"
+      - "9002:9001"
+    volumes:
+      - minio-data:/data
+    environment:
+      MINIO_ROOT_USER: minioadmin
+      MINIO_ROOT_PASSWORD: minioadmin
+    command: server /data --console-address ":9001"
+    deploy:
+      resources:
+        limits:
+          memory: 512M
+
+  titiler:
+    image: ghcr.io/developmentseed/titiler:latest
+    profiles: ["raster"]
+    container_name: pe-titiler
+    ports:
+      - "8083:8000"
+    environment:
+      AWS_ACCESS_KEY_ID: minioadmin
+      AWS_SECRET_ACCESS_KEY: minioadmin
+      AWS_S3_ENDPOINT: http://minio:9000
+      AWS_VIRTUAL_HOSTING: "FALSE"
+    depends_on:
+      - minio
+    deploy:
+      resources:
+        limits:
+          memory: 512M
+
+  # ============================================================
+  # OBSERVE PROFILE: Prometheus + Grafana + Loki
+  # ============================================================
+  prometheus:
+    image: prom/prometheus:v2.53.0
+    profiles: ["observe"]
+    container_name: pe-prometheus
+    ports:
+      - "9090:9090"
+    volumes:
+      - ../observe/prometheus/prometheus.yml:/etc/prometheus/prometheus.yml:ro
+      - prometheus-data:/prometheus
+    deploy:
+      resources:
+        limits:
+          memory: 512M
+
+  grafana:
+    image: grafana/grafana:11.1.0
+    profiles: ["observe"]
+    container_name: pe-grafana
+    ports:
+      - "3001:3000"
+    environment:
+      GF_SECURITY_ADMIN_USER: admin
+      GF_SECURITY_ADMIN_PASSWORD: admin
+    volumes:
+      - ../observe/grafana/provisioning:/etc/grafana/provisioning:ro
+      - grafana-data:/var/lib/grafana
+    deploy:
+      resources:
+        limits:
+          memory: 512M
+
+  loki:
+    image: grafana/loki:3.1.0
+    profiles: ["observe"]
+    container_name: pe-loki
+    ports:
+      - "3100:3100"
+    volumes:
+      - ../observe/loki/loki-config.yml:/etc/loki/local-config.yaml:ro
+      - loki-data:/loki
+    deploy:
+      resources:
+        limits:
+          memory: 512M
+
+volumes:
+  postgis-data:
+  valkey-data:
+  clickhouse-data:
+  minio-data:
+  prometheus-data:
+  grafana-data:
+  loki-data:
